@@ -1,0 +1,50 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: baf_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: baf_control
+      MYSQL_USER: baf_user
+      MYSQL_PASSWORD: baf_pass
+    ports:
+      - "${DB_PORT:-13306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -proot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: baf_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://baf_user:baf_pass@db:3306/baf_control
+      JWT_SECRET_KEY: change_me_in_production
+      ACCESS_TOKEN_EXPIRE_MINUTES: 480
+      TZ: Asia/Shanghai
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: baf_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  mysql_data:
